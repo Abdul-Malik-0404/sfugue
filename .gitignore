@@ -2,16 +2,22 @@
 node_modules/
 dist/
 sfu-node/worker/
+*.tsbuildinfo
+coverage/
 
 # Environment variables & secrets
 .env
 .env.*
 !.env.example
 
-# Logs, packet captures & benchmark exports
+# Logs, temporary files, packet captures & benchmark exports
 *.log
+*.tmp
+*.swp
 *.pcap
 *.csv
+playwright-report/
+test-results/
 
 # Python analysis tooling
 __pycache__/
@@ -19,3 +25,4 @@ __pycache__/
 
 # Obsidian local workspace state
 **/.obsidian/workspace.json
+**/.obsidian/workspace-mobile.json

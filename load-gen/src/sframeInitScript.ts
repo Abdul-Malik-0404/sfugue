@@ -79,7 +79,9 @@ export function sframeBrowserInitScript(options: SframeInitOptions): void {
   const baseSecretBytes = hexToBytes(options.keyHex);
   const keyId = options.keyId & 0xff;
   let frameCounter = 1;
-  let activeKeyPromise: Promise<CryptoKey> | null = null;
+  // Cache keys by epoch so in-flight frames encrypted under epoch N from
+  // sfu-primary still decrypt cleanly while epoch N+1 starts on sfu-standby.
+  const epochKeys = new Map<number, Promise<CryptoKey>>();
 
   async function deriveEpochKey(epoch: number): Promise<CryptoKey> {
     const hkdfBase = await crypto.subtle.importKey(
@@ -89,7 +91,7 @@ export function sframeBrowserInitScript(options: SframeInitOptions): void {
       false,
       ["deriveKey"],
     );
-    const info = new Uint8Array(12);
+    const info = new Uint8Array(new ArrayBuffer(12));
     const view = new DataView(info.buffer);
     view.setUint32(0, 0x7366726d, false); // "sfrm"
     view.setUint32(4, epoch >>> 0, false);
@@ -99,7 +101,7 @@ export function sframeBrowserInitScript(options: SframeInitOptions): void {
       {
         name: "HKDF",
         hash: "SHA-256",
-        salt: new Uint8Array(16),
+        salt: new Uint8Array(new ArrayBuffer(16)),
         info,
       },
       hkdfBase,
@@ -109,19 +111,25 @@ export function sframeBrowserInitScript(options: SframeInitOptions): void {
     );
   }
 
-  function getActiveKey(): Promise<CryptoKey> {
-    if (!activeKeyPromise) {
-      activeKeyPromise = deriveEpochKey(stats.epoch);
+  function getKeyForEpoch(epoch: number): Promise<CryptoKey> {
+    let keyPromise = epochKeys.get(epoch);
+    if (!keyPromise) {
+      keyPromise = deriveEpochKey(epoch);
+      epochKeys.set(epoch, keyPromise);
     }
-    return activeKeyPromise;
+    return keyPromise;
   }
 
   stats.ratchetKey = async (): Promise<number> => {
     const started = performance.now();
-    stats.epoch += 1;
+    const nextEpoch = stats.epoch + 1;
+    const nextKeyPromise = deriveEpochKey(nextEpoch);
+    epochKeys.set(nextEpoch, nextKeyPromise);
+    // Wait for HKDF key derivation before advancing stats.epoch so outgoing
+    // frames never emit an uncached epoch or stall mid-frame.
+    await nextKeyPromise;
+    stats.epoch = nextEpoch;
     frameCounter = 1;
-    activeKeyPromise = deriveEpochKey(stats.epoch);
-    await activeKeyPromise;
     stats.lastRatchetDurationMs = performance.now() - started;
     return stats.lastRatchetDurationMs;
   };
@@ -161,36 +169,46 @@ export function sframeBrowserInitScript(options: SframeInitOptions): void {
     }
 
     const prefixLen = getUnencryptedPrefixLength(frame, kind, raw);
-    const unencryptedPrefix = raw.slice(0, prefixLen);
     const payload = raw.slice(prefixLen);
 
+    // Capture epoch and counter synchronously prior to async crypto calls so
+    // an in-flight ratchet never mixes an old counter with the new epoch key.
+    const epoch = stats.epoch;
     const counter = frameCounter;
     frameCounter = (frameCounter + 1) >>> 0;
-    const iv = buildIv(stats.epoch, counter);
-    const key = await getActiveKey();
+
+    // 6-byte SFrame header: [keyId (1B) | epoch (1B) | counter (4B BE)]
+    const headerAndPrefix = new Uint8Array(new ArrayBuffer(prefixLen + 6));
+    if (prefixLen > 0) {
+      headerAndPrefix.set(raw.subarray(0, prefixLen), 0);
+    }
+    headerAndPrefix[prefixLen] = keyId;
+    headerAndPrefix[prefixLen + 1] = epoch & 0xff;
+    new DataView(headerAndPrefix.buffer).setUint32(
+      prefixLen + 2,
+      counter,
+      false,
+    );
+
+    const iv = buildIv(epoch, counter);
+    const key = await getKeyForEpoch(epoch);
 
     const encryptedBuffer = await crypto.subtle.encrypt(
       {
         name: "AES-GCM",
         iv,
-        additionalData: unencryptedPrefix,
+        additionalData: headerAndPrefix,
       },
       key,
       payload,
     );
 
     const encryptedBytes = new Uint8Array(encryptedBuffer);
-    const sframeHeader = new Uint8Array(5);
-    const headerView = new DataView(sframeHeader.buffer);
-    sframeHeader[0] = keyId;
-    headerView.setUint32(1, counter, false);
-
     const output = new Uint8Array(
-      prefixLen + sframeHeader.byteLength + encryptedBytes.byteLength,
+      new ArrayBuffer(headerAndPrefix.byteLength + encryptedBytes.byteLength),
     );
-    output.set(unencryptedPrefix, 0);
-    output.set(sframeHeader, prefixLen);
-    output.set(encryptedBytes, prefixLen + sframeHeader.byteLength);
+    output.set(headerAndPrefix, 0);
+    output.set(encryptedBytes, headerAndPrefix.byteLength);
 
     frame.data = output.buffer;
     stats.framesEncrypted += 1;
@@ -209,37 +227,48 @@ export function sframeBrowserInitScript(options: SframeInitOptions): void {
     }
 
     const prefixLen = getUnencryptedPrefixLength(frame, kind, raw);
-    const minPacketSize = prefixLen + 5 + 16;
+    const minPacketSize = prefixLen + 6 + 16;
     if (raw.byteLength < minPacketSize) {
       stats.decryptionErrors += 1;
       return;
     }
 
-    const unencryptedPrefix = raw.slice(0, prefixLen);
+    const headerAndPrefix = raw.slice(0, prefixLen + 6);
+    const frameKeyId = headerAndPrefix[prefixLen];
+    const frameEpoch = headerAndPrefix[prefixLen + 1];
+    if (frameKeyId !== keyId || frameEpoch === 0) {
+      stats.decryptionErrors += 1;
+      return;
+    }
+
     const sframeHeaderView = new DataView(
-      raw.buffer,
-      raw.byteOffset + prefixLen,
-      5,
+      headerAndPrefix.buffer,
+      headerAndPrefix.byteOffset + prefixLen,
+      6,
     );
-    const counter = sframeHeaderView.getUint32(1, false);
-    const ciphertext = raw.slice(prefixLen + 5);
-    const iv = buildIv(stats.epoch, counter);
+    const counter = sframeHeaderView.getUint32(2, false);
+    const ciphertext = raw.slice(prefixLen + 6);
+    const iv = buildIv(frameEpoch, counter);
 
     try {
-      const key = await getActiveKey();
+      const key = await getKeyForEpoch(frameEpoch);
       const plaintextBuffer = await crypto.subtle.decrypt(
         {
           name: "AES-GCM",
           iv,
-          additionalData: unencryptedPrefix,
+          additionalData: headerAndPrefix,
         },
         key,
         ciphertext,
       );
 
       const plaintext = new Uint8Array(plaintextBuffer);
-      const output = new Uint8Array(prefixLen + plaintext.byteLength);
-      output.set(unencryptedPrefix, 0);
+      const output = new Uint8Array(
+        new ArrayBuffer(prefixLen + plaintext.byteLength),
+      );
+      if (prefixLen > 0) {
+        output.set(headerAndPrefix.subarray(0, prefixLen), 0);
+      }
       output.set(plaintext, prefixLen);
 
       frame.data = output.buffer;

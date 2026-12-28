@@ -31,20 +31,43 @@
     <pre id="statusLog" aria-live="polite"></pre>
 
     <script type="module">
-      import { Device } from "https://esm.sh/mediasoup-client@3";
+      import { Device } from "/vendor/mediasoup-client.mjs";
       window.mediasoupClient = { Device };
 
       const urlParams = new URLSearchParams(window.location.search);
-      const roomId = urlParams.get("roomId") || "";
-      const peerIdHint = urlParams.get("peerId") || "";
+      const rawRoomParam = (urlParams.get("roomId") || "").trim();
+      const peerIdHint = (urlParams.get("peerId") || "").trim();
+      const activeRoomId = rawRoomParam || "default";
       const statusEl = document.getElementById("statusLog");
+      const remoteVideoEl = document.getElementById("remoteVideo");
+
+      function normalizeOrigin(url) {
+        try {
+          return new URL(url, window.location.origin).origin;
+        } catch {
+          return String(url || "").replace(/\/+$/, "");
+        }
+      }
+
+      let stablePeerId = peerIdHint;
+      let activeSignalingUrl = normalizeOrigin(window.location.origin);
+      let activeSocket = io();
+      let localStream = null;
+      let activeSession = null;
+      let handoverInFlight = false;
+      const handledCorrelationIds = new Set();
 
       window.__sfugueMetrics = {
-        roomId: roomId || "default",
+        roomId: activeRoomId,
         peerIdHint,
+        activeSignalingUrl,
         startRequestedAtMs: null,
         firstRemoteFrameAtMs: null,
         ttffMs: null,
+        handoverStartMs: null,
+        handoverTtffMs: null,
+        handoverCompleted: false,
+        handoverError: null,
         consumedKinds: [],
         failoverEvents: [],
       };
@@ -74,24 +97,339 @@
         });
       }
 
-      const socket = io();
-      let device;
-      let producerTransport;
-      let consumerTransport;
-      const producers = [];
-      const consumers = [];
+      function connectSocket(targetUrl, timeoutMs = 10000) {
+        return new Promise((resolve, reject) => {
+          const sock = io(targetUrl, {
+            transports: ["websocket", "polling"],
+            reconnection: false,
+          });
+          let settled = false;
 
-      socket.on("proactiveFailover", (directive) => {
-        window.__sfugueMetrics.failoverEvents.push({
-          ...directive,
-          receivedAtMs: performance.now(),
+          const cleanupListeners = () => {
+            sock.off("connect", onConnect);
+            sock.off("connect_error", onError);
+          };
+
+          const timer = setTimeout(() => {
+            if (settled) {
+              return;
+            }
+            settled = true;
+            cleanupListeners();
+            sock.disconnect();
+            reject(new Error(`Timed out connecting to ${targetUrl}`));
+          }, timeoutMs);
+
+          const onConnect = () => {
+            if (settled) {
+              return;
+            }
+            settled = true;
+            clearTimeout(timer);
+            cleanupListeners();
+            resolve(sock);
+          };
+
+          const onError = (err) => {
+            if (settled) {
+              return;
+            }
+            settled = true;
+            clearTimeout(timer);
+            cleanupListeners();
+            sock.disconnect();
+            reject(err instanceof Error ? err : new Error(String(err)));
+          };
+
+          sock.on("connect", onConnect);
+          sock.on("connect_error", onError);
         });
-        logStatus(
-          `Proactive evacuation directive received -> ${directive.targetSignalingUrl}`,
-        );
-      });
+      }
 
-      const remoteVideoEl = document.getElementById("remoteVideo");
+      function teardownSession(sock, session) {
+        if (session) {
+          for (const consumer of session.consumers) {
+            try {
+              consumer.close();
+            } catch {
+              // Ignore already-closed consumer during teardown
+            }
+          }
+          for (const producer of session.producers) {
+            try {
+              producer.close();
+            } catch {
+              // Ignore already-closed producer during teardown
+            }
+          }
+          try {
+            session.consumerTransport?.close();
+          } catch {
+            // Ignore already-closed recv transport
+          }
+          try {
+            session.producerTransport?.close();
+          } catch {
+            // Ignore already-closed send transport
+          }
+        }
+
+        if (sock) {
+          try {
+            sock.disconnect();
+          } catch {
+            // Ignore socket disconnect failures
+          }
+        }
+      }
+
+      // Attaches loadeddata + requestVideoFrameCallback BEFORE swapping
+      // remoteVideoEl.srcObject so first-rendered standby frame TTFF is exact.
+      function prepareFirstFramePromise(videoEl, timeoutMs = 10000) {
+        return new Promise((resolve, reject) => {
+          let settled = false;
+
+          const finish = () => {
+            if (settled) {
+              return;
+            }
+            settled = true;
+            clearTimeout(timer);
+            resolve(performance.now());
+          };
+
+          const onLoadedData = () => {
+            if (typeof videoEl.requestVideoFrameCallback === "function") {
+              videoEl.requestVideoFrameCallback(() => finish());
+            } else {
+              finish();
+            }
+          };
+
+          const timer = setTimeout(() => {
+            if (settled) {
+              return;
+            }
+            settled = true;
+            videoEl.removeEventListener("loadeddata", onLoadedData);
+            reject(new Error("Timed out waiting for first rendered standby frame"));
+          }, timeoutMs);
+
+          videoEl.addEventListener("loadeddata", onLoadedData, { once: true });
+        });
+      }
+
+      async function establishMediaSession(
+        targetSocket,
+        tracks,
+        { roomId, peerId, shouldJoinRoom, shouldRatchet },
+        partialSession,
+      ) {
+        const session = partialSession || {
+          device: null,
+          producerTransport: null,
+          consumerTransport: null,
+          producers: [],
+          consumers: [],
+          remoteStream: new MediaStream(),
+          consumedKinds: [],
+        };
+
+        if (shouldJoinRoom) {
+          const joinAck = await emitAsync(targetSocket, "joinRoom", {
+            roomId,
+            peerId: peerId || undefined,
+          });
+          stablePeerId = joinAck.peerId || peerId || targetSocket.id || "";
+        } else if (!stablePeerId && targetSocket.id) {
+          stablePeerId = targetSocket.id;
+        }
+
+        const routerRtpCapabilities = await emitAsync(
+          targetSocket,
+          "getRouterRtpCapabilities",
+        );
+        const device = new Device();
+        await device.load({ routerRtpCapabilities });
+        session.device = device;
+
+        const sendParams = await emitAsync(targetSocket, "createProducerTransport");
+        const producerTransport = device.createSendTransport(sendParams);
+        session.producerTransport = producerTransport;
+
+        producerTransport.on(
+          "connect",
+          ({ dtlsParameters }, callback, errback) => {
+            emitAsync(targetSocket, "connectProducerTransport", { dtlsParameters })
+              .then(() => callback())
+              .catch(errback);
+          },
+        );
+
+        producerTransport.on("produce", (parameters, callback, errback) => {
+          emitAsync(targetSocket, "produce", {
+            kind: parameters.kind,
+            rtpParameters: parameters.rtpParameters,
+          })
+            .then(({ id }) => callback({ id }))
+            .catch(errback);
+        });
+
+        // Advance the client-side SFrame epoch immediately before producing onto
+        // the standby transport while keeping prior epoch keys cached for
+        // in-flight primary frames.
+        if (shouldRatchet && window.__sfugueSframeStats?.enabled) {
+          await window.__sfugueSframeStats.ratchetKey();
+        }
+
+        // Preserve stopTracks: false so tearing down old SFU producers never
+        // stops the shared local MediaStreamTrack used by standby producers.
+        const producedIds = [];
+        for (const track of tracks) {
+          const producer = await producerTransport.produce({
+            track,
+            stopTracks: false,
+          });
+          session.producers.push(producer);
+          producedIds.push(producer.id);
+        }
+
+        const recvParams = await emitAsync(targetSocket, "createConsumerTransport");
+        const consumerTransport = device.createRecvTransport(recvParams);
+        session.consumerTransport = consumerTransport;
+
+        consumerTransport.on(
+          "connect",
+          ({ dtlsParameters }, callback, errback) => {
+            emitAsync(targetSocket, "connectConsumerTransport", { dtlsParameters })
+              .then(() => callback())
+              .catch(errback);
+          },
+        );
+
+        for (const producerId of producedIds) {
+          const cParams = await emitAsync(targetSocket, "consume", {
+            rtpCapabilities: device.rtpCapabilities,
+            producerId,
+          });
+
+          const consumer = await consumerTransport.consume({
+            id: cParams.id,
+            producerId: cParams.producerId,
+            kind: cParams.kind,
+            rtpParameters: cParams.rtpParameters,
+          });
+          session.consumers.push(consumer);
+          session.remoteStream.addTrack(consumer.track);
+          session.consumedKinds.push(consumer.kind);
+        }
+
+        return session;
+      }
+
+      async function performProactiveHandover(directive) {
+        const targetOrigin = normalizeOrigin(directive.targetSignalingUrl);
+        if (!localStream || handoverInFlight) {
+          return;
+        }
+        if (
+          directive.correlationId &&
+          handledCorrelationIds.has(directive.correlationId)
+        ) {
+          return;
+        }
+        if (targetOrigin === activeSignalingUrl) {
+          return;
+        }
+
+        handoverInFlight = true;
+        if (directive.correlationId) {
+          handledCorrelationIds.add(directive.correlationId);
+        }
+
+        const handoverStartMs = performance.now();
+        window.__sfugueMetrics.handoverStartMs = handoverStartMs;
+        window.__sfugueMetrics.handoverError = null;
+        logStatus(
+          `Executing make-before-break handover -> ${directive.targetSignalingUrl}...`,
+        );
+
+        let standbySocket = null;
+        const standbySession = {
+          device: null,
+          producerTransport: null,
+          consumerTransport: null,
+          producers: [],
+          consumers: [],
+          remoteStream: new MediaStream(),
+          consumedKinds: [],
+        };
+
+        try {
+          standbySocket = await connectSocket(directive.targetSignalingUrl);
+          await establishMediaSession(
+            standbySocket,
+            localStream.getTracks(),
+            {
+              roomId: activeRoomId,
+              peerId: stablePeerId || activeSocket.id || "",
+              shouldJoinRoom: true,
+              shouldRatchet: true,
+            },
+            standbySession,
+          );
+
+          const firstFramePromise = prepareFirstFramePromise(remoteVideoEl, 10000);
+          remoteVideoEl.srcObject = standbySession.remoteStream;
+          await emitAsync(standbySocket, "resume");
+          void remoteVideoEl.play().catch(() => {});
+
+          const resumedAtMs = await firstFramePromise;
+          window.__sfugueMetrics.handoverTtffMs = resumedAtMs - handoverStartMs;
+          window.__sfugueMetrics.handoverCompleted = true;
+          window.__sfugueMetrics.activeSignalingUrl = targetOrigin;
+          window.__sfugueMetrics.consumedKinds = standbySession.consumedKinds;
+
+          const oldSocket = activeSocket;
+          const oldSession = activeSession;
+          activeSocket = standbySocket;
+          activeSession = standbySession;
+          activeSignalingUrl = targetOrigin;
+          attachFailoverListener(standbySocket);
+
+          // Teardown old primary transports only AFTER standby renders media
+          // frames cleanly (true make-before-break).
+          teardownSession(oldSocket, oldSession);
+
+          logStatus(
+            `Handover complete -> ${targetOrigin} (handoverTTFF=${Math.round(window.__sfugueMetrics.handoverTtffMs)}ms, epoch=${window.__sfugueSframeStats?.epoch ?? "off"})`,
+          );
+        } catch (err) {
+          const msg = err && err.message ? err.message : String(err);
+          window.__sfugueMetrics.handoverError = msg;
+          teardownSession(standbySocket, standbySession);
+          logStatus(`Handover error: ${msg}`);
+          console.error("[sfugue-client] Handover error:", err);
+        } finally {
+          handoverInFlight = false;
+        }
+      }
+
+      function attachFailoverListener(sock) {
+        sock.on("proactiveFailover", (directive) => {
+          window.__sfugueMetrics.failoverEvents.push({
+            ...directive,
+            receivedAtMs: performance.now(),
+          });
+          logStatus(
+            `Proactive evacuation directive received -> ${directive.targetSignalingUrl}`,
+          );
+          void performProactiveHandover(directive);
+        });
+      }
+
+      attachFailoverListener(activeSocket);
+
       remoteVideoEl.addEventListener(
         "playing",
         () => {
@@ -116,101 +454,36 @@
           window.__sfugueMetrics.startRequestedAtMs = performance.now();
           logStatus("Requesting synthetic/local media...");
 
-          // 1. Acquire video + audio (fallback to video-only when mic is unavailable)
-          let stream;
           try {
-            stream = await navigator.mediaDevices.getUserMedia({
+            localStream = await navigator.mediaDevices.getUserMedia({
               video: true,
               audio: true,
             });
           } catch {
-            stream = await navigator.mediaDevices.getUserMedia({ video: true });
+            localStream = await navigator.mediaDevices.getUserMedia({
+              video: true,
+            });
           }
 
-          document.getElementById("localVideo").srcObject = stream;
-          const tracks = stream.getTracks();
+          document.getElementById("localVideo").srcObject = localStream;
+          const tracks = localStream.getTracks();
 
-          // Optional room join when query params are provided (e.g., load-gen bots)
-          if (roomId) {
-            await emitAsync(socket, "joinRoom", {
-              roomId,
+          const session = await establishMediaSession(
+            activeSocket,
+            tracks,
+            {
+              roomId: activeRoomId,
               peerId: peerIdHint || undefined,
-            });
-          }
-
-          // 2. Initialize Mediasoup Device
-          const routerRtpCapabilities = await emitAsync(
-            socket,
-            "getRouterRtpCapabilities",
-          );
-          device = new Device();
-          await device.load({ routerRtpCapabilities });
-
-          // 3. Create & connect Producer Transport
-          const sendParams = await emitAsync(socket, "createProducerTransport");
-          producerTransport = device.createSendTransport(sendParams);
-
-          producerTransport.on(
-            "connect",
-            ({ dtlsParameters }, callback, errback) => {
-              emitAsync(socket, "connectProducerTransport", { dtlsParameters })
-                .then(() => callback())
-                .catch(errback);
+              shouldJoinRoom: Boolean(rawRoomParam || peerIdHint),
+              shouldRatchet: false,
             },
           );
+          activeSession = session;
+          window.__sfugueMetrics.consumedKinds = session.consumedKinds;
 
-          producerTransport.on("produce", (parameters, callback, errback) => {
-            emitAsync(socket, "produce", {
-              kind: parameters.kind,
-              rtpParameters: parameters.rtpParameters,
-            })
-              .then(({ id }) => callback({ id }))
-              .catch(errback);
-          });
-
-          // 4. Produce every captured track (VP8 video + Opus audio)
-          const producedIds = [];
-          for (const track of tracks) {
-            const producer = await producerTransport.produce({ track });
-            producers.push(producer);
-            producedIds.push(producer.id);
-          }
-
-          // 5. Create & connect Consumer Transport
-          const recvParams = await emitAsync(socket, "createConsumerTransport");
-          consumerTransport = device.createRecvTransport(recvParams);
-
-          consumerTransport.on(
-            "connect",
-            ({ dtlsParameters }, callback, errback) => {
-              emitAsync(socket, "connectConsumerTransport", { dtlsParameters })
-                .then(() => callback())
-                .catch(errback);
-            },
-          );
-
-          // 6. Consume and resume each produced track
-          const remoteStream = new MediaStream();
-          for (const producerId of producedIds) {
-            const cParams = await emitAsync(socket, "consume", {
-              rtpCapabilities: device.rtpCapabilities,
-              producerId,
-            });
-
-            const consumer = await consumerTransport.consume({
-              id: cParams.id,
-              producerId: cParams.producerId,
-              kind: cParams.kind,
-              rtpParameters: cParams.rtpParameters,
-            });
-            consumers.push(consumer);
-            remoteStream.addTrack(consumer.track);
-            window.__sfugueMetrics.consumedKinds.push(consumer.kind);
-          }
-
-          remoteVideoEl.srcObject = remoteStream;
-          await emitAsync(socket, "resume");
-          logStatus(`Streaming active (${window.__sfugueMetrics.consumedKinds.join(", ")})`);
+          remoteVideoEl.srcObject = session.remoteStream;
+          await emitAsync(activeSocket, "resume");
+          logStatus(`Streaming active (${session.consumedKinds.join(", ")})`);
         } catch (err) {
           const msg = err && err.message ? err.message : String(err);
           logStatus(`Error: ${msg}`);

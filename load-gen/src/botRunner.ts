@@ -21,9 +21,14 @@ import {
 interface ClientPageMetrics {
   roomId: string;
   peerIdHint: string;
+  activeSignalingUrl: string;
   startRequestedAtMs: number | null;
   firstRemoteFrameAtMs: number | null;
   ttffMs: number | null;
+  handoverStartMs: number | null;
+  handoverTtffMs: number | null;
+  handoverCompleted: boolean;
+  handoverError: string | null;
   consumedKinds: string[];
   failoverEvents: unknown[];
 }
@@ -31,9 +36,14 @@ interface ClientPageMetrics {
 export interface BotRunSummary {
   botId: string;
   ttffMs: number | null;
+  handoverTtffMs: number | null;
+  ratchetEpoch: number | null;
+  lastRatchetDurationMs: number | null;
+  activeSignalingUrl: string | null;
   consumedKinds: string[];
   sframe: BrowserSframeStats | null;
   failoverEventsReceived: number;
+  handoverError?: string;
   error?: string;
 }
 
@@ -159,6 +169,10 @@ async function runSingleBot(
     return {
       botId,
       ttffMs: extracted.metrics?.ttffMs ?? null,
+      handoverTtffMs: extracted.metrics?.handoverTtffMs ?? null,
+      ratchetEpoch: extracted.sframe?.epoch ?? null,
+      lastRatchetDurationMs: extracted.sframe?.lastRatchetDurationMs ?? null,
+      activeSignalingUrl: extracted.metrics?.activeSignalingUrl ?? null,
       consumedKinds: extracted.metrics?.consumedKinds ?? [],
       sframe: extracted.sframe
         ? {
@@ -172,11 +186,18 @@ async function runSingleBot(
           }
         : null,
       failoverEventsReceived: extracted.metrics?.failoverEvents.length ?? 0,
+      ...(extracted.metrics?.handoverError
+        ? { handoverError: extracted.metrics.handoverError }
+        : {}),
     };
   } catch (err) {
     return {
       botId,
       ttffMs: null,
+      handoverTtffMs: null,
+      ratchetEpoch: null,
+      lastRatchetDurationMs: null,
+      activeSignalingUrl: null,
       consumedKinds: [],
       sframe: null,
       failoverEventsReceived: 0,

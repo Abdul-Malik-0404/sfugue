@@ -48,6 +48,7 @@ export interface ManagedTransport {
 export interface PeerSession {
   peerId: string;
   roomId: string;
+  socketId?: string;
   producerTransport?: ManagedTransport;
   consumerTransport?: ManagedTransport;
   producers: Map<string, mediasoup.types.Producer>;
@@ -154,11 +155,18 @@ export class MediaManager {
     return router.rtpCapabilities;
   }
 
-  public getOrCreatePeer(peerId: string, roomId = "default"): PeerSession {
+  public getOrCreatePeer(
+    peerId: string,
+    roomId = "default",
+    socketId?: string,
+  ): PeerSession {
     const existing = this.peers.get(peerId);
     if (existing) {
       if (existing.roomId !== roomId) {
         existing.roomId = roomId;
+      }
+      if (socketId !== undefined) {
+        existing.socketId = socketId;
       }
       return existing;
     }
@@ -166,11 +174,49 @@ export class MediaManager {
     const created: PeerSession = {
       peerId,
       roomId,
+      ...(socketId !== undefined ? { socketId } : {}),
       producers: new Map(),
       consumers: new Map(),
     };
     this.peers.set(peerId, created);
     return created;
+  }
+
+  /**
+   * Rebinds a temporary connection-scoped `socket.id` placeholder to a client's
+   * stable `peerId` so standby `prewarmedSessions` (`${roomId}:${peerId}:${direction}`)
+   * can be claimed upon proactive handover to `sfu-standby`.
+   */
+  public rebindPeerId(
+    previousPeerId: string,
+    nextPeerId: string,
+    roomId: string,
+    socketId?: string,
+  ): PeerSession {
+    if (previousPeerId === nextPeerId) {
+      return this.getOrCreatePeer(nextPeerId, roomId, socketId);
+    }
+
+    const prev = this.peers.get(previousPeerId);
+    if (prev && (!prev.socketId || prev.socketId === socketId)) {
+      this.peers.delete(previousPeerId);
+      const hasActiveState =
+        Boolean(prev.producerTransport) ||
+        Boolean(prev.consumerTransport) ||
+        prev.producers.size > 0 ||
+        prev.consumers.size > 0;
+      if (hasActiveState && !this.peers.has(nextPeerId)) {
+        prev.peerId = nextPeerId;
+        prev.roomId = roomId;
+        if (socketId !== undefined) {
+          prev.socketId = socketId;
+        }
+        this.peers.set(nextPeerId, prev);
+        return prev;
+      }
+    }
+
+    return this.getOrCreatePeer(nextPeerId, roomId, socketId);
   }
 
   public listRoomProducerIds(roomId: string): string[] {
@@ -326,9 +372,14 @@ export class MediaManager {
     }
   }
 
-  public cleanupPeer(peerId: string): string | null {
+  public cleanupPeer(peerId: string, expectedSocketId?: string): string | null {
     const peer = this.peers.get(peerId);
     if (!peer) {
+      return null;
+    }
+    // Guard against a delayed disconnect from an older socket tearing down
+    // a newly reconnected session that reclaimed the same stable peerId.
+    if (expectedSocketId && peer.socketId && peer.socketId !== expectedSocketId) {
       return null;
     }
 
@@ -640,6 +691,13 @@ export class MediaManager {
       const key = this.prewarmKey(roomId, peerId, direction);
       const entry = this.prewarmedSessions.get(key);
       if (entry) {
+        // Keep promoted pre-warmed transports alive during active evacuation so
+        // an incoming peer reconnecting to standby can claim them even if the
+        // primary PEER_DISCONNECTED Kafka event arrives first. Unused entries
+        // remain bounded and are reaped by sweepExpiredPrewarmed().
+        if (entry.promoted) {
+          continue;
+        }
         if (!entry.transport.closed) {
           entry.transport.close();
         }

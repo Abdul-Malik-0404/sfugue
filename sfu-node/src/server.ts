@@ -38,9 +38,20 @@ async function bootstrap(): Promise<void> {
 
   const indexHtmlPath = path.resolve(__dirname, "..", "index.html");
   const publicDirPath = path.resolve(__dirname, "..", "public");
+  const clientBundlePath = path.resolve(
+    __dirname,
+    "..",
+    "dist",
+    "public",
+    "mediasoup-client.mjs",
+  );
 
   app.get(["/", "/index.html"], (_req, res) => {
     res.sendFile(indexHtmlPath);
+  });
+  app.get("/vendor/mediasoup-client.mjs", (_req, res) => {
+    res.type("application/javascript");
+    res.sendFile(clientBundlePath);
   });
   app.use(express.static(publicDirPath));
 

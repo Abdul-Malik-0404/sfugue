@@ -73,28 +73,40 @@ export class SignalingHandler {
 
   private handleConnection(socket: TypedSocket): void {
     let activeRoomId = "default";
-    this.mediaManager.getOrCreatePeer(socket.id, activeRoomId);
-    console.log(`Client connected: ${socket.id}`);
+    let activePeerId = socket.id;
+    this.mediaManager.getOrCreatePeer(activePeerId, activeRoomId, socket.id);
+    console.log(`Client connected: peer=${activePeerId} socket=${socket.id}`);
 
-    socket.on("joinRoom", async ({ roomId }, callback) => {
+    socket.on("joinRoom", async ({ roomId, peerId }, callback) => {
       try {
         activeRoomId = roomId.trim() || "default";
+        const requestedPeerId = typeof peerId === "string" ? peerId.trim() : "";
+        const nextPeerId = requestedPeerId || socket.id;
+
         await this.mediaManager.getOrCreateRouter(activeRoomId);
-        this.mediaManager.getOrCreatePeer(socket.id, activeRoomId);
+        // Rebind from ephemeral socket.id to client-supplied stable peerId so
+        // Kafka state sync and standby prewarmedSessions match across failover.
+        this.mediaManager.rebindPeerId(
+          activePeerId,
+          nextPeerId,
+          activeRoomId,
+          socket.id,
+        );
+        activePeerId = nextPeerId;
 
         void this.publishSessionEvent({
           schemaVersion: "1.0",
           eventType: "ROOM_CREATED",
           sourceNodeId: this.config.nodeId,
           roomId: activeRoomId,
-          peerId: socket.id,
+          peerId: activePeerId,
           correlationId: randomUUID(),
           timestampMs: Date.now(),
         });
 
         callback({
           roomId: activeRoomId,
-          peerId: socket.id,
+          peerId: activePeerId,
           existingProducerIds: this.mediaManager.listRoomProducerIds(activeRoomId),
         });
       } catch (err) {
@@ -112,7 +124,7 @@ export class SignalingHandler {
       try {
         const managed = await this.mediaManager.createWebRtcTransport(
           activeRoomId,
-          socket.id,
+          activePeerId,
           "send",
         );
         const descriptor = this.mediaManager.buildTransportDescriptor(
@@ -125,7 +137,7 @@ export class SignalingHandler {
           eventType: "TRANSPORT_SYNC",
           sourceNodeId: this.config.nodeId,
           roomId: activeRoomId,
-          peerId: socket.id,
+          peerId: activePeerId,
           correlationId: randomUUID(),
           timestampMs: Date.now(),
           transport: descriptor,
@@ -145,7 +157,11 @@ export class SignalingHandler {
     // Step 3: Client connects the producer transport using DTLS parameters
     socket.on("connectProducerTransport", async ({ dtlsParameters }, callback) => {
       try {
-        await this.mediaManager.connectTransport(socket.id, "send", dtlsParameters);
+        await this.mediaManager.connectTransport(
+          activePeerId,
+          "send",
+          dtlsParameters,
+        );
         callback();
       } catch (err) {
         callback({ error: this.errorMessage(err) });
@@ -156,18 +172,20 @@ export class SignalingHandler {
     socket.on("produce", async ({ kind, rtpParameters }, callback) => {
       try {
         const producer = await this.mediaManager.produce(
-          socket.id,
+          activePeerId,
           kind,
           rtpParameters,
         );
-        console.log(`Producer created with ID: ${producer.id} (kind=${kind})`);
+        console.log(
+          `Producer created with ID: ${producer.id} (kind=${kind}, peer=${activePeerId})`,
+        );
 
         void this.publishSessionEvent({
           schemaVersion: "1.0",
           eventType: "PRODUCER_SYNC",
           sourceNodeId: this.config.nodeId,
           roomId: activeRoomId,
-          peerId: socket.id,
+          peerId: activePeerId,
           correlationId: randomUUID(),
           timestampMs: Date.now(),
           rtp: this.mediaManager.buildRtpMetadata(producer),
@@ -184,7 +202,7 @@ export class SignalingHandler {
       try {
         const managed = await this.mediaManager.createWebRtcTransport(
           activeRoomId,
-          socket.id,
+          activePeerId,
           "recv",
         );
         const descriptor = this.mediaManager.buildTransportDescriptor(
@@ -197,7 +215,7 @@ export class SignalingHandler {
           eventType: "TRANSPORT_SYNC",
           sourceNodeId: this.config.nodeId,
           roomId: activeRoomId,
-          peerId: socket.id,
+          peerId: activePeerId,
           correlationId: randomUUID(),
           timestampMs: Date.now(),
           transport: descriptor,
@@ -217,7 +235,11 @@ export class SignalingHandler {
     // Step 6: Client connects the consumer transport
     socket.on("connectConsumerTransport", async ({ dtlsParameters }, callback) => {
       try {
-        await this.mediaManager.connectTransport(socket.id, "recv", dtlsParameters);
+        await this.mediaManager.connectTransport(
+          activePeerId,
+          "recv",
+          dtlsParameters,
+        );
         callback();
       } catch (err) {
         callback({ error: this.errorMessage(err) });
@@ -228,7 +250,7 @@ export class SignalingHandler {
     socket.on("consume", async ({ rtpCapabilities, producerId }, callback) => {
       try {
         const consumer = await this.mediaManager.consume(
-          socket.id,
+          activePeerId,
           rtpCapabilities,
           producerId,
         );
@@ -255,7 +277,7 @@ export class SignalingHandler {
           : payloadOrCallback?.consumerId;
 
       try {
-        await this.mediaManager.resumeConsumer(socket.id, consumerId);
+        await this.mediaManager.resumeConsumer(activePeerId, consumerId);
         callback?.();
       } catch (err) {
         callback?.({ error: this.errorMessage(err) });
@@ -263,18 +285,20 @@ export class SignalingHandler {
     });
 
     socket.on("disconnect", () => {
-      const roomId = this.mediaManager.cleanupPeer(socket.id) ?? activeRoomId;
-      console.log(`Client disconnected: ${socket.id}`);
+      const cleanedRoomId = this.mediaManager.cleanupPeer(activePeerId, socket.id);
+      console.log(`Client disconnected: peer=${activePeerId} socket=${socket.id}`);
 
-      void this.publishSessionEvent({
-        schemaVersion: "1.0",
-        eventType: "PEER_DISCONNECTED",
-        sourceNodeId: this.config.nodeId,
-        roomId,
-        peerId: socket.id,
-        correlationId: randomUUID(),
-        timestampMs: Date.now(),
-      });
+      if (cleanedRoomId !== null) {
+        void this.publishSessionEvent({
+          schemaVersion: "1.0",
+          eventType: "PEER_DISCONNECTED",
+          sourceNodeId: this.config.nodeId,
+          roomId: cleanedRoomId,
+          peerId: activePeerId,
+          correlationId: randomUUID(),
+          timestampMs: Date.now(),
+        });
+      }
     });
   }
 

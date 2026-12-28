@@ -14,6 +14,7 @@ RUN npm install
 
 COPY tsconfig.json ./
 COPY src/ ./src/
+COPY client/ ./client/
 COPY index.html ./
 RUN npm run build
 
