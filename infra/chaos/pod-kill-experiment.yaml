@@ -1,0 +1,29 @@
+# Chaos Mesh PodChaos experiment for reproducible UC-03 reactive crash baselines (FR-M6).
+#
+# Replaces ad-hoc `kubectl delete pod --grace-period=0 --force` invocations during
+# Tier 2 cloud benchmark runs (k3s / multi-VM VPC) so pod termination is declarative,
+# auditable, and version-controlled alongside `infra/k8s/sfu-deployment.yaml`.
+#
+# Note: `sfu-primary` uses `strategy: Recreate` so the replacement pod only binds
+# host UDP ports 40000-40005 after the terminated pod releases them cleanly.
+# Do NOT install Chaos Mesh controller pods into the local 8 GB KinD cluster.
+apiVersion: chaos-mesh.org/v1alpha1
+kind: PodChaos
+metadata:
+  name: sfugue-primary-pod-kill
+  namespace: default
+  labels:
+    app.kubernetes.io/part-of: sfugue
+    sfugue.chaos/scenario: uc03-reactive-crash
+    sfugue.chaos/requirement: FR-M6
+spec:
+  action: pod-kill
+  mode: one
+  gracePeriod: 0
+  selector:
+    namespaces:
+      - default
+    labelSelectors:
+      app: sfu-primary
+      sfu-role: primary
+      app.kubernetes.io/part-of: sfugue

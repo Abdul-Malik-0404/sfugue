@@ -1,0 +1,63 @@
+# Chaos Mesh NetworkChaos experiment for UC-01 proactive WAN degradation (FR-M6).
+#
+# Injects controlled WAN latency and jitter (> 40 ms) directly onto `sfu-primary`
+# via Linux `tc netem` during Tier 2 cloud benchmark runs so `telemetry-watcher`
+# evaluates the Death Signature (`THRESHOLD_JITTER_MS=40`) under its default,
+# uncalibrated production thresholds rather than lowered laptop smoke thresholds.
+#
+# IMPORTANT: Do NOT run two separate `NetworkChaos` manifests targeting the same
+# pod simultaneously because Chaos Mesh `tc netem` qdiscs conflict on the same
+# interface. Apply the active `delay` profile below, OR swap to the commented
+# companion `loss` profile (or combine both fields using `action: netem`).
+# Do NOT install Chaos Mesh controller pods into the local 8 GB KinD cluster.
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: sfugue-primary-network-delay
+  namespace: default
+  labels:
+    app.kubernetes.io/part-of: sfugue
+    sfugue.chaos/scenario: uc01-proactive-wan-degradation
+    sfugue.chaos/requirement: FR-M6
+spec:
+  action: delay
+  mode: one
+  direction: both
+  duration: "45s"
+  selector:
+    namespaces:
+      - default
+    labelSelectors:
+      app: sfu-primary
+      sfu-role: primary
+      app.kubernetes.io/part-of: sfugue
+  delay:
+    latency: "60ms"
+    jitter: "45ms"
+    correlation: "25"
+
+# --- Companion Packet-Loss Profile (apply separately, not concurrently) ---
+# apiVersion: chaos-mesh.org/v1alpha1
+# kind: NetworkChaos
+# metadata:
+#   name: sfugue-primary-network-loss
+#   namespace: default
+#   labels:
+#     app.kubernetes.io/part-of: sfugue
+#     sfugue.chaos/scenario: uc01-proactive-packet-loss
+#     sfugue.chaos/requirement: FR-M6
+# spec:
+#   action: loss
+#   mode: one
+#   direction: both
+#   duration: "45s"
+#   selector:
+#     namespaces:
+#       - default
+#     labelSelectors:
+#       app: sfu-primary
+#       sfu-role: primary
+#       app.kubernetes.io/part-of: sfugue
+#   loss:
+#     loss: "5"
+#     correlation: "25"
