@@ -1,0 +1,330 @@
+{
+  "trialId": "reactive-crash_trial-003",
+  "trialNumber": 3,
+  "condition": "reactive-crash",
+  "enableE2ee": true,
+  "startedAt": "2026-12-28T23:15:35Z",
+  "podKilledAt": "2026-12-28T23:15:51Z",
+  "finishedAt": "2026-12-28T23:17:18Z",
+  "status": "PASS",
+  "zeroTrustAudit": "ZERO_SECRET_MATCHES",
+  "secretMatches": [],
+  "recovery": {
+    "oldPodName": "sfu-primary-786697d68f-rgst2",
+    "newPodName": "sfu-primary-786697d68f-gm98r",
+    "podReadySec": 43.3,
+    "brokerHealthySec": 43.3,
+    "finalHealthz": {
+      "status": "ok",
+      "nodeId": "sfu-primary",
+      "role": "primary",
+      "mediasoupReady": true,
+      "brokerKind": "kafka",
+      "brokerHealthy": true
+    }
+  },
+  "frameLossSummary": [
+    {
+      "botId": "bot-1",
+      "framesEncrypted": 2812,
+      "framesDecrypted": 1675,
+      "lostOrFrozenFrames": 1137,
+      "lossPct": 40.43
+    },
+    {
+      "botId": "bot-2",
+      "framesEncrypted": 2810,
+      "framesDecrypted": 1675,
+      "lostOrFrozenFrames": 1135,
+      "lossPct": 40.39
+    }
+  ],
+  "assertions": {
+    "botCount": 2,
+    "totalDecryptionErrors": 0,
+    "mediaFrozenAfterCrash": true,
+    "podRecovered": true,
+    "brokerRecovered": true,
+    "kafkaFailoverEventsInTest": 0
+  },
+  "loadGen": {
+    "roomId": "default",
+    "summaries": [
+      {
+        "botId": "bot-1",
+        "ttffMs": 476.29999999701977,
+        "handoverTtffMs": null,
+        "ratchetEpoch": 1,
+        "lastRatchetDurationMs": null,
+        "activeSignalingUrl": "http://localhost:30000",
+        "consumedKinds": [
+          "audio",
+          "video"
+        ],
+        "sframe": {
+          "enabled": true,
+          "epoch": 1,
+          "framesEncrypted": 2812,
+          "framesDecrypted": 1675,
+          "decryptionErrors": 0,
+          "firstFrameDecryptedAtMs": 651.2999999970198,
+          "lastRatchetDurationMs": null
+        },
+        "failoverEventsReceived": 0
+      },
+      {
+        "botId": "bot-2",
+        "ttffMs": 454.09999999403954,
+        "handoverTtffMs": null,
+        "ratchetEpoch": 1,
+        "lastRatchetDurationMs": null,
+        "activeSignalingUrl": "http://localhost:30000",
+        "consumedKinds": [
+          "audio",
+          "video"
+        ],
+        "sframe": {
+          "enabled": true,
+          "epoch": 1,
+          "framesEncrypted": 2810,
+          "framesDecrypted": 1675,
+          "decryptionErrors": 0,
+          "firstFrameDecryptedAtMs": 558.2999999970198,
+          "lastRatchetDurationMs": null
+        },
+        "failoverEventsReceived": 0
+      }
+    ]
+  },
+  "metricsSnapshots": [
+    {
+      "tPlusSec": 10,
+      "timestamp": "2026-12-28T23:15:46Z",
+      "hostRam": {
+        "totalMiB": 7660,
+        "usedMiB": 5613,
+        "freeMiB": 130,
+        "availableMiB": 2046,
+        "swapUsedMiB": 5106,
+        "swapFreeMiB": 2553
+      },
+      "kindRamMiB": 1327.1,
+      "sfuPrimaryMetrics": {
+        "sfugue_active_transports{node_id=\"sfu-primary\",role=\"primary\",direction=\"send\"}": 2.0,
+        "sfugue_active_transports{node_id=\"sfu-primary\",role=\"primary\",direction=\"recv\"}": 2.0,
+        "sfugue_dtls_connected_transports{node_id=\"sfu-primary\",role=\"primary\"}": 4.0,
+        "sfugue_active_producers{node_id=\"sfu-primary\",role=\"primary\",kind=\"audio\"}": 2.0,
+        "sfugue_active_producers{node_id=\"sfu-primary\",role=\"primary\",kind=\"video\"}": 2.0,
+        "sfugue_active_consumers{node_id=\"sfu-primary\",role=\"primary\",kind=\"audio\"}": 2.0,
+        "sfugue_active_consumers{node_id=\"sfu-primary\",role=\"primary\",kind=\"video\"}": 2.0,
+        "sfugue_worker_cpu_utilization_ratio{node_id=\"sfu-primary\",role=\"primary\"}": 0.01358695652173913,
+        "sfugue_worker_cpu_user_seconds_total{node_id=\"sfu-primary\",role=\"primary\"}": 0.104,
+        "sfugue_worker_cpu_system_seconds_total{node_id=\"sfu-primary\",role=\"primary\"}": 0.037,
+        "sfugue_worker_memory_rss_bytes{node_id=\"sfu-primary\",role=\"primary\"}": 13279232.0,
+        "sfugue_event_loop_lag_ms{node_id=\"sfu-primary\",role=\"primary\"}": 20.938751,
+        "sfugue_rtp_packets_received_total{node_id=\"sfu-primary\",role=\"primary\",kind=\"audio\"}": 764.0,
+        "sfugue_rtp_packets_received_total{node_id=\"sfu-primary\",role=\"primary\",kind=\"video\"}": 900.0,
+        "sfugue_rtp_packets_sent_total{node_id=\"sfu-primary\",role=\"primary\",kind=\"audio\"}": 764.0,
+        "sfugue_rtp_packets_sent_total{node_id=\"sfu-primary\",role=\"primary\",kind=\"video\"}": 900.0,
+        "sfugue_rtp_packets_lost_total{node_id=\"sfu-primary\",role=\"primary\",kind=\"audio\"}": 0.0,
+        "sfugue_rtp_packets_lost_total{node_id=\"sfu-primary\",role=\"primary\",kind=\"video\"}": 0.0,
+        "sfugue_rtp_jitter_ms{node_id=\"sfu-primary\",role=\"primary\",kind=\"audio\"}": 0.9375,
+        "sfugue_rtp_jitter_ms{node_id=\"sfu-primary\",role=\"primary\",kind=\"video\"}": 0.9666666666666667,
+        "sfugue_rtcp_pli_total{node_id=\"sfu-primary\",role=\"primary\"}": 0.0,
+        "sfugue_rtcp_nack_total{node_id=\"sfu-primary\",role=\"primary\"}": 0.0,
+        "sfugue_udp_socket_receive_errors_total{node_id=\"sfu-primary\",role=\"primary\"}": 0.0,
+        "sfugue_prewarmed_sessions{node_id=\"sfu-primary\",role=\"primary\"}": 0.0
+      },
+      "sfuStandbyMetrics": {
+        "sfugue_active_transports{node_id=\"sfu-standby\",role=\"standby\",direction=\"send\"}": 0.0,
+        "sfugue_active_transports{node_id=\"sfu-standby\",role=\"standby\",direction=\"recv\"}": 0.0,
+        "sfugue_dtls_connected_transports{node_id=\"sfu-standby\",role=\"standby\"}": 0.0,
+        "sfugue_active_producers{node_id=\"sfu-standby\",role=\"standby\",kind=\"audio\"}": 0.0,
+        "sfugue_active_producers{node_id=\"sfu-standby\",role=\"standby\",kind=\"video\"}": 0.0,
+        "sfugue_active_consumers{node_id=\"sfu-standby\",role=\"standby\",kind=\"audio\"}": 0.0,
+        "sfugue_active_consumers{node_id=\"sfu-standby\",role=\"standby\",kind=\"video\"}": 0.0,
+        "sfugue_worker_cpu_utilization_ratio{node_id=\"sfu-standby\",role=\"standby\"}": 0.0,
+        "sfugue_worker_cpu_user_seconds_total{node_id=\"sfu-standby\",role=\"standby\"}": 2.8,
+        "sfugue_worker_cpu_system_seconds_total{node_id=\"sfu-standby\",role=\"standby\"}": 1.534,
+        "sfugue_worker_memory_rss_bytes{node_id=\"sfu-standby\",role=\"standby\"}": 13111296.0,
+        "sfugue_event_loop_lag_ms{node_id=\"sfu-standby\",role=\"standby\"}": 20.791295,
+        "sfugue_rtp_packets_received_total{node_id=\"sfu-standby\",role=\"standby\",kind=\"audio\"}": 24235.0,
+        "sfugue_rtp_packets_received_total{node_id=\"sfu-standby\",role=\"standby\",kind=\"video\"}": 27849.0,
+        "sfugue_rtp_packets_sent_total{node_id=\"sfu-standby\",role=\"standby\",kind=\"audio\"}": 24233.0,
+        "sfugue_rtp_packets_sent_total{node_id=\"sfu-standby\",role=\"standby\",kind=\"video\"}": 27958.0,
+        "sfugue_rtp_packets_lost_total{node_id=\"sfu-standby\",role=\"standby\",kind=\"audio\"}": 0.0,
+        "sfugue_rtp_packets_lost_total{node_id=\"sfu-standby\",role=\"standby\",kind=\"video\"}": 0.0,
+        "sfugue_rtp_jitter_ms{node_id=\"sfu-standby\",role=\"standby\",kind=\"audio\"}": 0.0,
+        "sfugue_rtp_jitter_ms{node_id=\"sfu-standby\",role=\"standby\",kind=\"video\"}": 0.0,
+        "sfugue_rtcp_pli_total{node_id=\"sfu-standby\",role=\"standby\"}": 6.0,
+        "sfugue_rtcp_nack_total{node_id=\"sfu-standby\",role=\"standby\"}": 0.0,
+        "sfugue_udp_socket_receive_errors_total{node_id=\"sfu-standby\",role=\"standby\"}": 0.0,
+        "sfugue_prewarmed_sessions{node_id=\"sfu-standby\",role=\"standby\"}": 4.0
+      }
+    },
+    {
+      "tPlusSec": 22,
+      "timestamp": "2026-12-28T23:15:58Z",
+      "hostRam": {
+        "totalMiB": 7660,
+        "usedMiB": 5636,
+        "freeMiB": 121,
+        "availableMiB": 2023,
+        "swapUsedMiB": 5139,
+        "swapFreeMiB": 2520
+      },
+      "kindRamMiB": 1341.44,
+      "sfuPrimaryMetrics": {
+        "sfugue_active_transports{node_id=\"sfu-primary\",role=\"primary\",direction=\"send\"}": 2.0,
+        "sfugue_active_transports{node_id=\"sfu-primary\",role=\"primary\",direction=\"recv\"}": 2.0,
+        "sfugue_dtls_connected_transports{node_id=\"sfu-primary\",role=\"primary\"}": 4.0,
+        "sfugue_active_producers{node_id=\"sfu-primary\",role=\"primary\",kind=\"audio\"}": 2.0,
+        "sfugue_active_producers{node_id=\"sfu-primary\",role=\"primary\",kind=\"video\"}": 2.0,
+        "sfugue_active_consumers{node_id=\"sfu-primary\",role=\"primary\",kind=\"audio\"}": 2.0,
+        "sfugue_active_consumers{node_id=\"sfu-primary\",role=\"primary\",kind=\"video\"}": 2.0,
+        "sfugue_worker_cpu_utilization_ratio{node_id=\"sfu-primary\",role=\"primary\"}": 0.01358695652173913,
+        "sfugue_worker_cpu_user_seconds_total{node_id=\"sfu-primary\",role=\"primary\"}": 0.234,
+        "sfugue_worker_cpu_system_seconds_total{node_id=\"sfu-primary\",role=\"primary\"}": 0.093,
+        "sfugue_worker_memory_rss_bytes{node_id=\"sfu-primary\",role=\"primary\"}": 13279232.0,
+        "sfugue_event_loop_lag_ms{node_id=\"sfu-primary\",role=\"primary\"}": 21.479423,
+        "sfugue_rtp_packets_received_total{node_id=\"sfu-primary\",role=\"primary\",kind=\"audio\"}": 1964.0,
+        "sfugue_rtp_packets_received_total{node_id=\"sfu-primary\",role=\"primary\",kind=\"video\"}": 2297.0,
+        "sfugue_rtp_packets_sent_total{node_id=\"sfu-primary\",role=\"primary\",kind=\"audio\"}": 1964.0,
+        "sfugue_rtp_packets_sent_total{node_id=\"sfu-primary\",role=\"primary\",kind=\"video\"}": 2297.0,
+        "sfugue_rtp_packets_lost_total{node_id=\"sfu-primary\",role=\"primary\",kind=\"audio\"}": 0.0,
+        "sfugue_rtp_packets_lost_total{node_id=\"sfu-primary\",role=\"primary\",kind=\"video\"}": 0.0,
+        "sfugue_rtp_jitter_ms{node_id=\"sfu-primary\",role=\"primary\",kind=\"audio\"}": 1.2083333333333335,
+        "sfugue_rtp_jitter_ms{node_id=\"sfu-primary\",role=\"primary\",kind=\"video\"}": 1.3333333333333333,
+        "sfugue_rtcp_pli_total{node_id=\"sfu-primary\",role=\"primary\"}": 0.0,
+        "sfugue_rtcp_nack_total{node_id=\"sfu-primary\",role=\"primary\"}": 0.0,
+        "sfugue_udp_socket_receive_errors_total{node_id=\"sfu-primary\",role=\"primary\"}": 0.0,
+        "sfugue_prewarmed_sessions{node_id=\"sfu-primary\",role=\"primary\"}": 0.0
+      },
+      "sfuStandbyMetrics": {
+        "sfugue_active_transports{node_id=\"sfu-standby\",role=\"standby\",direction=\"send\"}": 0.0,
+        "sfugue_active_transports{node_id=\"sfu-standby\",role=\"standby\",direction=\"recv\"}": 0.0,
+        "sfugue_dtls_connected_transports{node_id=\"sfu-standby\",role=\"standby\"}": 0.0,
+        "sfugue_active_producers{node_id=\"sfu-standby\",role=\"standby\",kind=\"audio\"}": 0.0,
+        "sfugue_active_producers{node_id=\"sfu-standby\",role=\"standby\",kind=\"video\"}": 0.0,
+        "sfugue_active_consumers{node_id=\"sfu-standby\",role=\"standby\",kind=\"audio\"}": 0.0,
+        "sfugue_active_consumers{node_id=\"sfu-standby\",role=\"standby\",kind=\"video\"}": 0.0,
+        "sfugue_worker_cpu_utilization_ratio{node_id=\"sfu-standby\",role=\"standby\"}": 0.0,
+        "sfugue_worker_cpu_user_seconds_total{node_id=\"sfu-standby\",role=\"standby\"}": 2.801,
+        "sfugue_worker_cpu_system_seconds_total{node_id=\"sfu-standby\",role=\"standby\"}": 1.534,
+        "sfugue_worker_memory_rss_bytes{node_id=\"sfu-standby\",role=\"standby\"}": 13111296.0,
+        "sfugue_event_loop_lag_ms{node_id=\"sfu-standby\",role=\"standby\"}": 21.430271,
+        "sfugue_rtp_packets_received_total{node_id=\"sfu-standby\",role=\"standby\",kind=\"audio\"}": 24235.0,
+        "sfugue_rtp_packets_received_total{node_id=\"sfu-standby\",role=\"standby\",kind=\"video\"}": 27849.0,
+        "sfugue_rtp_packets_sent_total{node_id=\"sfu-standby\",role=\"standby\",kind=\"audio\"}": 24233.0,
+        "sfugue_rtp_packets_sent_total{node_id=\"sfu-standby\",role=\"standby\",kind=\"video\"}": 27958.0,
+        "sfugue_rtp_packets_lost_total{node_id=\"sfu-standby\",role=\"standby\",kind=\"audio\"}": 0.0,
+        "sfugue_rtp_packets_lost_total{node_id=\"sfu-standby\",role=\"standby\",kind=\"video\"}": 0.0,
+        "sfugue_rtp_jitter_ms{node_id=\"sfu-standby\",role=\"standby\",kind=\"audio\"}": 0.0,
+        "sfugue_rtp_jitter_ms{node_id=\"sfu-standby\",role=\"standby\",kind=\"video\"}": 0.0,
+        "sfugue_rtcp_pli_total{node_id=\"sfu-standby\",role=\"standby\"}": 6.0,
+        "sfugue_rtcp_nack_total{node_id=\"sfu-standby\",role=\"standby\"}": 0.0,
+        "sfugue_udp_socket_receive_errors_total{node_id=\"sfu-standby\",role=\"standby\"}": 0.0,
+        "sfugue_prewarmed_sessions{node_id=\"sfu-standby\",role=\"standby\"}": 4.0
+      }
+    },
+    {
+      "tPlusSec": 35,
+      "timestamp": "2026-12-28T23:16:11Z",
+      "hostRam": {
+        "totalMiB": 7660,
+        "usedMiB": 5588,
+        "freeMiB": 222,
+        "availableMiB": 2072,
+        "swapUsedMiB": 5161,
+        "swapFreeMiB": 2498
+      },
+      "kindRamMiB": 1321.98,
+      "sfuPrimaryMetrics": {
+        "__error__": 1.0
+      },
+      "sfuStandbyMetrics": {
+        "sfugue_active_transports{node_id=\"sfu-standby\",role=\"standby\",direction=\"send\"}": 0.0,
+        "sfugue_active_transports{node_id=\"sfu-standby\",role=\"standby\",direction=\"recv\"}": 0.0,
+        "sfugue_dtls_connected_transports{node_id=\"sfu-standby\",role=\"standby\"}": 0.0,
+        "sfugue_active_producers{node_id=\"sfu-standby\",role=\"standby\",kind=\"audio\"}": 0.0,
+        "sfugue_active_producers{node_id=\"sfu-standby\",role=\"standby\",kind=\"video\"}": 0.0,
+        "sfugue_active_consumers{node_id=\"sfu-standby\",role=\"standby\",kind=\"audio\"}": 0.0,
+        "sfugue_active_consumers{node_id=\"sfu-standby\",role=\"standby\",kind=\"video\"}": 0.0,
+        "sfugue_worker_cpu_utilization_ratio{node_id=\"sfu-standby\",role=\"standby\"}": 0.0,
+        "sfugue_worker_cpu_user_seconds_total{node_id=\"sfu-standby\",role=\"standby\"}": 2.801,
+        "sfugue_worker_cpu_system_seconds_total{node_id=\"sfu-standby\",role=\"standby\"}": 1.534,
+        "sfugue_worker_memory_rss_bytes{node_id=\"sfu-standby\",role=\"standby\"}": 13111296.0,
+        "sfugue_event_loop_lag_ms{node_id=\"sfu-standby\",role=\"standby\"}": 20.692991,
+        "sfugue_rtp_packets_received_total{node_id=\"sfu-standby\",role=\"standby\",kind=\"audio\"}": 24235.0,
+        "sfugue_rtp_packets_received_total{node_id=\"sfu-standby\",role=\"standby\",kind=\"video\"}": 27849.0,
+        "sfugue_rtp_packets_sent_total{node_id=\"sfu-standby\",role=\"standby\",kind=\"audio\"}": 24233.0,
+        "sfugue_rtp_packets_sent_total{node_id=\"sfu-standby\",role=\"standby\",kind=\"video\"}": 27958.0,
+        "sfugue_rtp_packets_lost_total{node_id=\"sfu-standby\",role=\"standby\",kind=\"audio\"}": 0.0,
+        "sfugue_rtp_packets_lost_total{node_id=\"sfu-standby\",role=\"standby\",kind=\"video\"}": 0.0,
+        "sfugue_rtp_jitter_ms{node_id=\"sfu-standby\",role=\"standby\",kind=\"audio\"}": 0.0,
+        "sfugue_rtp_jitter_ms{node_id=\"sfu-standby\",role=\"standby\",kind=\"video\"}": 0.0,
+        "sfugue_rtcp_pli_total{node_id=\"sfu-standby\",role=\"standby\"}": 6.0,
+        "sfugue_rtcp_nack_total{node_id=\"sfu-standby\",role=\"standby\"}": 0.0,
+        "sfugue_udp_socket_receive_errors_total{node_id=\"sfu-standby\",role=\"standby\"}": 0.0,
+        "sfugue_prewarmed_sessions{node_id=\"sfu-standby\",role=\"standby\"}": 0.0
+      }
+    }
+  ],
+  "primaryLogs": [
+    "[MediaManager] Worker [pid:22] ready (sfu-primary, role=primary, ports=40000-40005)",
+    "SFU Signaling server (sfu-primary, role=primary) listening on port 3000",
+    "[ControlPlane] Connected kafka broker for node=sfu-primary (kafka:9092)"
+  ],
+  "standbyLogs": [
+    "[Standby] Pre-warmed send transport e8ae3440-e763-496f-b150-290936830097 for room=default peer=bot-2",
+    "[Standby] Pre-warmed send transport 3d720194-9dcf-4f69-9c8b-9f0a9a3381b5 for room=default peer=bot-1",
+    "[Standby] Synced RTP metadata producer=5ea69a7e-9575-48b5-be15-936a24678b4a kind=audio ssrcs=[3641089325]",
+    "[Standby] Synced RTP metadata producer=393a65f6-7f3b-463e-ae86-efa07b5f4ab6 kind=audio ssrcs=[3601172096]",
+    "[Standby] Synced RTP metadata producer=98680026-831e-4491-b9e2-fce69cca105e kind=video ssrcs=[1543713856]",
+    "[Standby] Pre-warmed recv transport 1cdcc5f2-be62-4c23-85b8-754bf424e84a for room=default peer=bot-2",
+    "[Standby] Synced RTP metadata producer=1e000ce5-4572-4e40-833f-4ecb0d87841d kind=video ssrcs=[4293038105]",
+    "[Standby] Pre-warmed recv transport 78ffb9f0-a2f8-4e5e-bf8d-42c46dae9c0d for room=default peer=bot-1"
+  ],
+  "resources": {
+    "ramBefore": {
+      "totalMiB": 7660,
+      "usedMiB": 5357,
+      "freeMiB": 254,
+      "availableMiB": 2303,
+      "swapUsedMiB": 5069,
+      "swapFreeMiB": 2590
+    },
+    "ramAfter": {
+      "totalMiB": 7660,
+      "usedMiB": 5256,
+      "freeMiB": 455,
+      "availableMiB": 2403,
+      "swapUsedMiB": 5160,
+      "swapFreeMiB": 2499
+    },
+    "dockerBefore": [
+      {
+        "name": "sfu-testbed-control-plane",
+        "cpuPerc": "9.78%",
+        "memUsage": "1.287GiB / 7.481GiB",
+        "memMiB": 1317.89,
+        "memPerc": "17.21%",
+        "pids": "453"
+      }
+    ],
+    "dockerAfter": [
+      {
+        "name": "sfu-testbed-control-plane",
+        "cpuPerc": "10.02%",
+        "memUsage": "1.297GiB / 7.481GiB",
+        "memMiB": 1328.13,
+        "memPerc": "17.34%",
+        "pids": "452"
+      }
+    ],
+    "peakHostUsedMiB": 5636,
+    "minHostAvailableMiB": 2023,
+    "peakKindRamMiB": 1341.44
+  },
+  "cleanupWarnings": []
+}

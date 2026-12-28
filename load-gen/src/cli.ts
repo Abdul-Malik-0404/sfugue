@@ -58,6 +58,7 @@ Options:
   --bots <n>             Number of concurrent bot contexts (1..8, default: 1, env: BOT_COUNT)
   --duration-sec <n>     Streaming duration per run in seconds (default: 30, env: DURATION_SEC)
   --e2ee / --no-e2ee     Enable/disable client-side SFrame AES-GCM transforms (default: true, env: ENABLE_E2EE)
+  --plaintext            Alias for --no-e2ee (bypass SFrame transforms for ablation runs)
   --room-id <id>         Target room ID (default: "default", env: ROOM_ID)
   --help                 Show this help message
 `);
@@ -97,6 +98,7 @@ export function parseCliArgs(argv: string[]): LoadGenCliConfig {
         config.enableE2ee = true;
         break;
       case "--no-e2ee":
+      case "--plaintext":
         config.enableE2ee = false;
         break;
       case "--sfu-url": {

@@ -170,8 +170,10 @@ async function runSingleBot(
       botId,
       ttffMs: extracted.metrics?.ttffMs ?? null,
       handoverTtffMs: extracted.metrics?.handoverTtffMs ?? null,
-      ratchetEpoch: extracted.sframe?.epoch ?? null,
-      lastRatchetDurationMs: extracted.sframe?.lastRatchetDurationMs ?? null,
+      ratchetEpoch: extracted.sframe?.enabled ? extracted.sframe.epoch : null,
+      lastRatchetDurationMs: extracted.sframe?.enabled
+        ? extracted.sframe.lastRatchetDurationMs
+        : null,
       activeSignalingUrl: extracted.metrics?.activeSignalingUrl ?? null,
       consumedKinds: extracted.metrics?.consumedKinds ?? [],
       sframe: extracted.sframe
